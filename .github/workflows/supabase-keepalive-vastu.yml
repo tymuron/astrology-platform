@@ -1,13 +1,12 @@
 name: Supabase keep-alive (Vastu)
 
-# Maria's Vastu platform database is on Supabase's free plan, which pauses a
-# project after about 7 days of low activity. A daily read keeps it awake.
-# If the query fails, GitHub emails the repo owner.
+# Keeps Maria's Vastu database (Supabase free plan) awake and checks that both
+# platforms answer. If any step fails, GitHub emails the repo owner.
 # The schedule stays enabled thanks to the commit step in supabase-keepalive.yml.
 
 on:
   schedule:
-    - cron: "37 6 * * *" # daily, 06:37 UTC
+    - cron: "11 */6 * * *" # every 6 hours
   workflow_dispatch:
   push:
     branches: [main]
@@ -18,15 +17,26 @@ permissions: {}
 jobs:
   ping:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 10
     env:
       SUPABASE_URL: https://lbtxpgnibiatwrhmmxph.supabase.co
       # Public anon key, the same one the live site sends to every browser.
       SUPABASE_ANON_KEY: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImxidHhwZ25pYmlhdHdyaG1teHBoIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzI3ODg4MDcsImV4cCI6MjA4ODM2NDgwN30.hjoQAou4AmPXhz9bpTp76Nj_CqA_ef1BsMEMDeUMJCQ
     steps:
-      - name: Query the database
+      - name: Query the Vastu database
         run: |
-          curl --fail-with-body --silent --show-error \
-            --retry 3 --retry-delay 20 --retry-all-errors \
-            -H "apikey: $SUPABASE_ANON_KEY" \
-            "$SUPABASE_URL/rest/v1/courses?select=id&limit=1"
+          for table in courses weeks days; do
+            curl --fail-with-body --silent --show-error \
+              --retry 3 --retry-delay 20 --retry-all-errors \
+              -H "apikey: $SUPABASE_ANON_KEY" \
+              "$SUPABASE_URL/rest/v1/$table?select=id&limit=1"
+            echo
+          done
+
+      - name: Check the Vastu site
+        if: always()
+        run: curl --fail --silent --show-error --retry 3 --retry-delay 30 --retry-all-errors -o /dev/null https://app.selbstentdeckung.com
+
+      - name: Check the astrology site
+        if: always()
+        run: curl --fail --silent --show-error --retry 3 --retry-delay 30 --retry-all-errors -o /dev/null https://astrology-platform-xrrm.onrender.com
